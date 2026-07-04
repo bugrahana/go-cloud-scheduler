@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>go-cloud-scheduler</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <!-- Login -->
+  <div id="login" class="login-wrap">
+    <form id="login-form" class="card login-card">
+      <h1>go-cloud-scheduler</h1>
+      <p class="muted">Sign in to manage cloud instances</p>
+      <input id="username" placeholder="username" value="admin" autocomplete="username" />
+      <input id="password" type="password" placeholder="password" value="admin123" autocomplete="current-password" />
+      <button type="submit">Sign in</button>
+      <p class="muted small">demo: admin / operator / viewer  (pw: &lt;user&gt;123)</p>
+      <p id="login-error" class="error"></p>
+    </form>
+  </div>
+
+  <!-- App -->
+  <div id="app" class="hidden">
+    <header>
+      <h1>go-cloud-scheduler</h1>
+      <div class="header-right">
+        <span id="whoami" class="badge"></span>
+        <button id="logout" class="ghost">Logout</button>
+      </div>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab active" data-tab="instances">Instances</button>
+      <button class="tab" data-tab="groups">Groups</button>
+      <button class="tab" data-tab="schedules">Schedules</button>
+      <button class="tab" data-tab="jobs">Jobs</button>
+      <button class="tab" data-tab="cost">Cost</button>
+    </nav>
+
+    <main>
+      <section id="tab-instances" class="tab-pane active">
+        <div class="card">
+          <h2>Launch instance</h2>
+          <div class="row">
+            <input id="new-name" placeholder="name" />
+            <select id="new-type"></select>
+            <select id="new-image"></select>
+            <button id="create-instance">Launch</button>
+          </div>
+        </div>
+        <div class="card"><div id="instances"></div></div>
+      </section>
+
+      <section id="tab-groups" class="tab-pane">
+        <div class="card">
+          <h2>Create group</h2>
+          <div class="row">
+            <input id="group-name" placeholder="group name" />
+            <input id="group-desc" placeholder="description" />
+            <button id="create-group">Create</button>
+          </div>
+        </div>
+        <div class="card"><div id="groups"></div></div>
+      </section>
+
+      <section id="tab-schedules" class="tab-pane">
+        <div class="card">
+          <h2>New schedule (cron: min hour dom mon dow)</h2>
+          <div class="row">
+            <input id="sch-name" placeholder="name" />
+            <select id="sch-target-type"><option value="group">group</option><option value="instance">instance</option></select>
+            <input id="sch-target-id" placeholder="group id or instance id" />
+            <select id="sch-action"><option value="stop">stop</option><option value="start">start</option></select>
+            <input id="sch-cron" placeholder="0 19 * * *" value="0 19 * * *" />
+            <button id="create-schedule">Add</button>
+          </div>
+        </div>
+        <div class="card"><div id="schedules"></div></div>
+      </section>
+
+      <section id="tab-jobs" class="tab-pane">
+        <div class="card"><div id="jobs"></div></div>
+      </section>
+
+      <section id="tab-cost" class="tab-pane">
+        <div class="card"><div id="cost"></div></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

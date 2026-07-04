@@ -1,0 +1,7 @@
+.git
+.github
+*.db
+.env
+/out
+README.md
+deployments/.env

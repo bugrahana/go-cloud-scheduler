@@ -1,0 +1,443 @@
+openapi: 3.0.3
+info:
+  title: go-cloud-scheduler API
+  description: >
+    Cloud resource scheduler: inventory instances, group them, and schedule
+    start/stop by group or individually. RBAC, cost summary and audit jobs.
+    Backed by an AWS-EC2-shaped mock provider.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+security:
+  - bearerAuth: []
+tags:
+  - name: auth
+  - name: instances
+  - name: groups
+  - name: schedules
+  - name: jobs
+  - name: cost
+  - name: users
+  - name: meta
+
+paths:
+  /health:
+    get:
+      tags: [meta]
+      security: []
+      summary: Liveness + DB check
+      responses:
+        "200": { description: UP }
+        "503": { description: DB down }
+  /metrics:
+    get:
+      tags: [meta]
+      security: []
+      summary: Prometheus metrics
+      responses:
+        "200": { description: metrics in text exposition format }
+  /login:
+    post:
+      tags: [auth]
+      security: []
+      summary: Exchange credentials for a bearer token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username: { type: string }
+                password: { type: string }
+      responses:
+        "200":
+          description: token
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  role: { type: string }
+                  username: { type: string }
+        "401": { description: invalid credentials }
+  /v1/me:
+    get:
+      tags: [meta]
+      summary: Current user/role
+      responses:
+        "200": { description: identity }
+
+  /v1/instances:
+    get:
+      tags: [instances]
+      summary: List instances
+      responses:
+        "200":
+          description: instances
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Instance" }
+    post:
+      tags: [instances]
+      summary: Launch an instance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateInstance" }
+      responses:
+        "201": { description: created }
+        "400": { description: invalid spec }
+        "403": { description: forbidden }
+  /v1/instances/{id}:
+    get:
+      tags: [instances]
+      summary: Get an instance
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      responses:
+        "200": { description: instance }
+        "404": { description: not found }
+    delete:
+      tags: [instances]
+      summary: Delete an instance
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      responses:
+        "200": { description: deleted }
+  /v1/instances/{id}/{op}:
+    put:
+      tags: [instances]
+      summary: Start, stop or reboot an instance
+      parameters:
+        - { $ref: "#/components/parameters/IdPath" }
+        - name: op
+          in: path
+          required: true
+          schema: { type: string, enum: [start, stop, reboot] }
+      responses:
+        "200": { description: job (start/stop) or status (reboot) }
+        "409": { description: invalid state }
+
+  /v1/instance-types:
+    get:
+      tags: [instances]
+      summary: List instance types with pricing
+      responses:
+        "200": { description: types }
+  /v1/images:
+    get:
+      tags: [instances]
+      summary: List machine images
+      responses:
+        "200": { description: images }
+
+  /v1/groups:
+    get:
+      tags: [groups]
+      summary: List groups
+      responses:
+        "200": { description: groups }
+    post:
+      tags: [groups]
+      summary: Create a group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                description: { type: string }
+      responses:
+        "201": { description: created }
+  /v1/groups/{id}:
+    get:
+      tags: [groups]
+      summary: Get a group
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      responses: { "200": { description: group } }
+    delete:
+      tags: [groups]
+      summary: Delete a group (and its schedules)
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      responses: { "200": { description: deleted } }
+  /v1/groups/{id}/members:
+    get:
+      tags: [groups]
+      summary: List group member instance ids
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      responses: { "200": { description: ids } }
+    post:
+      tags: [groups]
+      summary: Replace group members
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                instance_ids:
+                  type: array
+                  items: { type: string }
+      responses: { "200": { description: ok } }
+  /v1/groups/{id}/{op}:
+    post:
+      tags: [groups]
+      summary: Start or stop every instance in the group
+      parameters:
+        - { $ref: "#/components/parameters/IdPath" }
+        - name: op
+          in: path
+          required: true
+          schema: { type: string, enum: [start, stop] }
+      responses: { "200": { description: job } }
+
+  /v1/schedules:
+    get:
+      tags: [schedules]
+      summary: List schedules
+      responses:
+        "200":
+          description: schedules
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Schedule" }
+    post:
+      tags: [schedules]
+      summary: Create a schedule (cron-based start/stop)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateSchedule" }
+      responses:
+        "201": { description: created }
+        "400": { description: invalid cron or missing target }
+  /v1/schedules/{id}:
+    patch:
+      tags: [schedules]
+      summary: Pause or resume a schedule
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { enabled: { type: boolean } }
+      responses: { "200": { description: schedule } }
+    delete:
+      tags: [schedules]
+      summary: Delete a schedule
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      responses: { "200": { description: deleted } }
+  /v1/schedules/{id}/run:
+    post:
+      tags: [schedules]
+      summary: Run a schedule now
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      responses: { "200": { description: job } }
+
+  /v1/jobs:
+    get:
+      tags: [jobs]
+      summary: List jobs (audit log)
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50 }
+      responses:
+        "200":
+          description: jobs
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Job" }
+  /v1/jobs/{id}:
+    get:
+      tags: [jobs]
+      summary: Get a job
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      responses: { "200": { description: job } }
+
+  /v1/jobs/{id}/retry:
+    post:
+      tags: [jobs]
+      summary: Retry a failed job as a new job
+      description: Only failed jobs can be retried; the original job is kept for the audit trail. Group targets are re-resolved at retry time.
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      responses:
+        "200": { description: the new job }
+        "400": { description: job is not in failed status }
+        "404": { description: no such job }
+
+  /v1/cost/total:
+    get:
+      tags: [cost]
+      summary: Cost summary
+      responses:
+        "200":
+          description: summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CostSummary" }
+
+  /v1/cost/export.csv:
+    get:
+      tags: [cost]
+      summary: Per-instance cost report as CSV
+      responses:
+        "200":
+          description: CSV report (id, name, type, state, hourly_usd, monthly_usd)
+          content:
+            text/csv: {}
+
+  /v1/users:
+    get:
+      tags: [users]
+      summary: List users (admin only)
+      responses:
+        "200": { description: users (no password hashes or tokens) }
+        "403": { description: not admin }
+    post:
+      tags: [users]
+      summary: Create a user (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password, role]
+              properties:
+                username: { type: string }
+                password: { type: string }
+                role: { type: string, enum: [admin, operator, viewer] }
+      responses:
+        "201": { description: created user (includes its bearer token) }
+        "400": { description: missing fields or bad role }
+
+  /v1/users/{id}:
+    delete:
+      tags: [users]
+      summary: Delete a user (admin only; cannot delete yourself)
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      responses:
+        "200": { description: deleted }
+        "400": { description: attempted self-delete }
+        "404": { description: no such user }
+
+  /v1/users/change-password:
+    post:
+      tags: [users]
+      summary: Change own password (any role)
+      description: Verifies the old password, then rotates both the password and the bearer token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [old_password, new_password]
+              properties:
+                old_password: { type: string }
+                new_password: { type: string }
+      responses:
+        "200": { description: ok (returns the new token) }
+        "401": { description: old password wrong }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    IdPath:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+  schemas:
+    Instance:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        type: { type: string }
+        image_id: { type: string }
+        state: { type: string, enum: [pending, running, stopping, stopped, terminated] }
+        az: { type: string }
+        private_ip: { type: string }
+        created_at: { type: string, format: date-time }
+    CreateInstance:
+      type: object
+      required: [name, type, image_id]
+      properties:
+        name: { type: string }
+        type: { type: string, example: t3.micro }
+        image_id: { type: string, example: ami-ubuntu-2204 }
+        az: { type: string }
+    Schedule:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        target_type: { type: string, enum: [group, instance] }
+        target_id: { type: string }
+        action: { type: string, enum: [start, stop] }
+        cron_expr: { type: string, example: "0 19 * * 1-5" }
+        enabled: { type: boolean }
+        next_run_at: { type: string, format: date-time, nullable: true }
+        last_run_at: { type: string, format: date-time, nullable: true }
+    CreateSchedule:
+      type: object
+      required: [name, target_type, target_id, action, cron_expr]
+      properties:
+        name: { type: string }
+        target_type: { type: string, enum: [group, instance] }
+        target_id: { type: string }
+        action: { type: string, enum: [start, stop] }
+        cron_expr: { type: string, example: "0 19 * * 1-5" }
+        enabled: { type: boolean, default: true }
+    Job:
+      type: object
+      properties:
+        id: { type: string }
+        schedule_id: { type: integer, nullable: true }
+        actor: { type: string, description: "username, or 'system' for scheduled runs" }
+        action: { type: string }
+        target_type: { type: string }
+        target_id: { type: string }
+        status: { type: string, enum: [pending, running, success, failed] }
+        message: { type: string }
+        affected_count: { type: integer }
+        created_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time, nullable: true }
+    CostSummary:
+      type: object
+      properties:
+        total_monthly_usd: { type: number }
+        full_monthly_usd: { type: number }
+        potential_savings_usd: { type: number }
+        running_count: { type: integer }
+        stopped_count: { type: integer }
+        by_type:
+          type: array
+          items:
+            type: object
+            properties:
+              type: { type: string }
+              count: { type: integer }
+              monthly_usd: { type: number }
+        top_instances:
+          type: array
+          items: { type: object }

@@ -1,0 +1,11 @@
+# binaries / build output
+/out/
+/api
+*.exe
+# local sqlite db
+*.db
+# env
+.env
+# editor
+.idea/
+.vscode/
